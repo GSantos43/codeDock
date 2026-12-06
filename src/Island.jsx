@@ -2,7 +2,9 @@ import { useState, useEffect, useRef } from "react";
 import { Groq } from "groq-sdk";
 import { motion, AnimatePresence } from "framer-motion";
 import ReactMarkdown from "react-markdown";
-import { Camera, Mic, SkipBackIcon, Play, Pause, SkipForwardIcon, Music, Headphones, Zap, Settings, Sun, Cloud, Droplets, Trash2, ChevronRight, ChevronLeft, Plus, Check, X, CloudRain, CloudSnow, CloudLightning, CloudSun, Moon, Eye, EyeOff, GripVertical, List, Search, Star } from "lucide-react";
+import { Camera, Mic, SkipBackIcon, Play, Pause, SkipForwardIcon, Music, Headphones, Zap, Settings, Sun, Cloud, Droplets, Trash2, ChevronRight, ChevronLeft, Plus, Check, X, CloudRain, CloudSnow, CloudLightning, CloudSun, Moon, Eye, EyeOff, GripVertical, List, Search, Star, Server } from "lucide-react";
+import NodePortsTab from "./NodePortsTab.jsx";
+import QuickControlsTab from "./QuickControlsTab.jsx";
 import "./App.css";
 
 //Get Date
@@ -98,6 +100,7 @@ function openMusicPlayer(source) {
 
 const TABS = [
   { id: 0, name: "Browser Search", icon: (color) => <Search size={16} color={color} /> },
+  { id: 9, name: "Controles rápidos", icon: (color) => <Settings size={16} color={color} /> },
   { id: 1, name: "Workflows & QA", icon: (color) => <Zap size={16} color={color} /> },
   { id: 2, name: "Overview", icon: (color) => <Sun size={16} color={color} /> },
   { id: 3, name: "Now Playing", icon: (color) => <Music size={16} color={color} /> },
@@ -105,6 +108,7 @@ const TABS = [
   { id: 5, name: "Clipboard", icon: (color) => <List size={16} color={color} /> },
   { id: 6, name: "Tasks", icon: (color) => <Check size={16} color={color} /> },
   { id: 7, name: "Settings", icon: (color) => <Settings size={16} color={color} /> },
+  { id: 8, name: "Portas Node", icon: (color) => <Server size={16} color={color} /> },
 ];
 
 export default function Island() {
@@ -112,7 +116,19 @@ export default function Island() {
   const lastWindowShapeRef = useRef(null);
   const [time, setTime] = useState(null);
   const [mode, setMode] = useState("still");
-  const [tabOrder, setTabOrder] = useState(() => JSON.parse(localStorage.getItem("tab-order") || "[0,1,2,3,4,5,6,7]"));
+  const [isIslandVisible, setIslandVisible] = useState(true);
+  const pendingVisibilityRef = useRef(null);
+  const [islandShortcut, setIslandShortcut] = useState("Control+Alt+I");
+  const [shortcutMessage, setShortcutMessage] = useState("");
+  const [tabOrder, setTabOrder] = useState(() => {
+    let saved = [];
+    try { saved = JSON.parse(localStorage.getItem("tab-order") || "[]"); } catch { /* use defaults */ }
+    const known = TABS.map(tab => tab.id);
+    const ordered = [...new Set([...(Array.isArray(saved) ? saved : []).filter(id => known.includes(id))])];
+    if (!ordered.includes(9)) ordered.splice(Math.min(1, ordered.length), 0, 9);
+    if (!ordered.includes(0)) ordered.unshift(0);
+    return [...new Set([...ordered, ...known])];
+  });
   const [hiddenTabs, setHiddenTabs] = useState(() => JSON.parse(localStorage.getItem("hidden-tabs") || "[]"));
   const [defaultTabId, setDefaultTabId] = useState(() => Number(localStorage.getItem("default-tab") || 0));
 
@@ -238,6 +254,53 @@ export default function Island() {
   const [autoLaunchEnabled, setAutoLaunchEnabled] = useState(localStorage.getItem("auto-launch") === "true");
   const [positionMode, setPositionMode] = useState(localStorage.getItem("position-mode") || localStorage.getItem("side-mode") || "free");
   const [notchModeEnabled, setNotchModeEnabled] = useState(localStorage.getItem("notch-mode") === "true");
+
+  useEffect(() => {
+    let focusTimer;
+    window.electronAPI?.getIslandShortcut?.().then((status) => {
+      setIslandShortcut(status.shortcut);
+      if (status.error) setShortcutMessage(status.error);
+    });
+    const unsubscribe = window.electronAPI?.onIslandVisibility?.((visible) => {
+      clearTimeout(focusTimer);
+      pendingVisibilityRef.current = visible;
+      if (visible) {
+        setMode("large");
+        // Give the X11 window time to be mapped before requesting keyboard focus.
+        focusTimer = setTimeout(() => window.electronAPI?.focusWindow?.(), 100);
+      }
+      setIslandVisible(visible);
+    });
+    return () => {
+      clearTimeout(focusTimer);
+      unsubscribe?.();
+    };
+  }, []);
+
+  const handleShortcutKeyDown = async (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (["Control", "Alt", "Shift", "Meta"].includes(event.key)) return;
+
+    const key = /^Key[A-Z]$/.test(event.code) ? event.code.slice(3)
+      : /^Digit[0-9]$/.test(event.code) ? event.code.slice(5)
+        : /^F(?:[1-9]|1[0-2])$/.test(event.code) ? event.code
+          : event.code === "Space" ? "Space" : null;
+    const modifiers = [
+      event.ctrlKey && "Control",
+      event.altKey && "Alt",
+      event.shiftKey && "Shift",
+      event.metaKey && "Super",
+    ].filter(Boolean);
+    if (!key || modifiers.length === 0) {
+      setShortcutMessage("Use Ctrl, Alt, Shift ou Super com uma letra, número ou tecla F.");
+      return;
+    }
+
+    const status = await window.electronAPI.setIslandShortcut([...modifiers, key].join("+"));
+    setIslandShortcut(status.shortcut);
+    setShortcutMessage(status.error || "Atalho salvo.");
+  };
 
   const [islandX, setIslandX] = useState(() => {
     const saved = localStorage.getItem("island-x");
@@ -390,7 +453,7 @@ export default function Island() {
     )
   );
   let width = mode === "large"
-    ? (currentTab === 7 ? 495 : currentTab === 1 ? 480 : currentTab === 3 ? 330 : currentTab === 0 ? 405 : 380)
+    ? (currentTab === 7 ? 495 : currentTab === 8 ? 455 : currentTab === 9 ? 390 : currentTab === 1 ? 480 : currentTab === 3 ? 330 : currentTab === 0 ? 405 : 380)
     : (mode === "quick" && isPlaying && !alert && !chargingAlert && !bluetoothAlert && !cameraAlert && !microphoneAlert)
       ? nowPlayingWidth
       : (mode === "quick" || alert || chargingAlert || bluetoothAlert || cameraAlert || microphoneAlert)
@@ -405,7 +468,7 @@ export default function Island() {
   const quickTextFadeWidth = notchModeEnabled ? 5 : 15;
   const notchContentInset = notchModeEnabled ? 34 : 0;
   let height = mode === "large"
-    ? (currentTab === 7 ? (positionMode === "free" ? 425 : 345) : currentTab === 6 ? 250 : currentTab === 3 ? 150 : currentTab === 0 ? 120 : currentTab === 1 ? 210 : 190) + notchContentInset
+    ? (currentTab === 7 ? (positionMode === "free" ? 425 : 345) : currentTab === 8 ? 300 : currentTab === 9 ? 300 : currentTab === 6 ? 250 : currentTab === 3 ? 150 : currentTab === 0 ? 120 : currentTab === 1 ? 210 : 190) + notchContentInset
     : notchModeEnabled ? 34 : 40;
 
   const normalizeApps = (arr) => arr.map(a => typeof a === 'string' ? { name: a, launch: a } : a);
@@ -1087,11 +1150,27 @@ export default function Island() {
   // Keyboard Shortcuts and Navigation
   useEffect(() => {
     const handleKeyDown = (e) => {
-      if (e.key === "ArrowRight") {
+      const target = e.target;
+      if (e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey &&
+          (e.key === "ArrowRight" || e.key === "ArrowLeft")) {
+        if (visibleTabs.length === 0) return;
+        e.preventDefault();
+        const direction = e.key === "ArrowRight" ? 1 : -1;
+        const index = visibleTabs.indexOf(currentTabId);
+        const nextIndex = (Math.max(index, 0) + direction + visibleTabs.length) % visibleTabs.length;
+        setMode("large");
+        setTabState([visibleTabs[nextIndex], direction]);
+        return;
+      }
+
+      if (target instanceof HTMLElement &&
+          (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))) return;
+
+      if (e.key === "ArrowRight" && !e.ctrlKey) {
         moveTab(1);
-      } else if (e.key === "ArrowLeft") {
+      } else if (e.key === "ArrowLeft" && !e.ctrlKey) {
         moveTab(-1);
-      } else if (e.ctrlKey && e.key >= "1" && e.key <= "8") {
+      } else if (e.ctrlKey && e.key >= "1" && e.key <= "9") {
         const idx = parseInt(e.key) - 1;
         if (visibleTabs[idx] !== undefined) {
           const targetId = visibleTabs[idx];
@@ -1104,7 +1183,7 @@ export default function Island() {
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, []);
+  }, [currentTabId, visibleTabs]);
 
   useEffect(() => {
     const handleFocusOut = () => {
@@ -1113,7 +1192,9 @@ export default function Island() {
       setAlbumRotation({ x: 0, y: 0 });
 
       setTimeout(() => {
-        if (!isHovered) {
+        // focusout also bubbles when a field is removed during a tab change.
+        // Only collapse when the application itself has actually lost focus.
+        if (!document.hasFocus() && !isHovered) {
           const activeTag = document.activeElement?.tagName;
           if (activeTag !== "INPUT" && activeTag !== "TEXTAREA" && activeTag !== "SELECT") {
             if (standbyBorderEnabled) {
@@ -1255,6 +1336,7 @@ export default function Island() {
         }
       }}
       onWheel={handleWheelSwipe}
+      onPointerDownCapture={() => window.electronAPI?.focusWindow?.()}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
@@ -1272,7 +1354,9 @@ export default function Island() {
         bottom: sideStyles.bottom || 'auto',
         backgroundColor: hideNotActiveIslandEnabled && mode === 'still' ? "rgba(0,0,0,0)" : bgColor,
         color: hideNotActiveIslandEnabled && mode === 'still' ? "rgba(0,0,0,0)" : textColor,
-        scale: isHovered ? 1.05 : 1,
+        scale: isIslandVisible ? (isHovered ? 1.05 : 1) : 0.9,
+        opacity: isIslandVisible ? 1 : 0,
+        y: isIslandVisible ? 0 : -90,
         x: sideStyles.x,
         borderRadius:
           notchModeEnabled
@@ -1286,7 +1370,13 @@ export default function Island() {
                 : 14,
       }}
       onUpdate={syncLinuxWindowShape}
-      onAnimationComplete={syncLinuxWindowShape}
+      onAnimationComplete={() => {
+        syncLinuxWindowShape();
+        if (pendingVisibilityRef.current === isIslandVisible) {
+          window.electronAPI?.islandVisibilityComplete?.(isIslandVisible);
+          pendingVisibilityRef.current = null;
+        }
+      }}
       transition={{
         type: "spring",
         stiffness: 400,
@@ -1316,7 +1406,7 @@ export default function Island() {
         position: 'fixed',
         margin: 0,
         transition: 'box-shadow 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-        pointerEvents: 'auto'
+        pointerEvents: isIslandVisible ? 'auto' : 'none'
       }}
     >
       {/*Quickview*/}
@@ -1576,6 +1666,8 @@ export default function Island() {
                 />
               </div>
             )}
+            {currentTab === 8 && <NodePortsTab />}
+            {currentTab === 9 && <QuickControlsTab />}
             {/* Workflows & Quick Apps */}
             {currentTab === 1 && (
               <div style={{
@@ -2259,6 +2351,19 @@ export default function Island() {
                       </select>
                     </div>
                   )}
+                  <div className="settings-row">
+                    <span className="settings-label">Mostrar/ocultar ilha</span>
+                    <input
+                      className="select-input"
+                      value={islandShortcut.replace("Control", "Ctrl")}
+                      onKeyDown={handleShortcutKeyDown}
+                      onChange={() => {}}
+                      title="Clique e pressione o novo atalho"
+                      aria-label="Atalho para mostrar ou ocultar a ilha"
+                      style={{ width: 170, textAlign: "center" }}
+                    />
+                  </div>
+                  {shortcutMessage && <p style={{ fontSize: 11, opacity: 0.7, margin: 0 }}>{shortcutMessage}</p>}
                   {displays.length > 0 && (
                     <div className="settings-row">
                       <span className="settings-label">Target Display</span>

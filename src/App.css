@@ -94,6 +94,33 @@ body {
   transform-style: preserve-3d;
 }
 
+.quick-controls {
+  width: 100%; height: 100%; padding: 12px 14px;
+  display: flex; flex-direction: column; gap: 10px;
+  color: var(--island-text-color); background: var(--island-bg-color); font-size: 13px;
+}
+.quick-controls button { color: inherit; border: 0; cursor: pointer; }
+.quick-controls button:disabled, .quick-controls input:disabled { opacity: .45; cursor: not-allowed; }
+.quick-controls-top, .quick-volume { display: flex; align-items: center; gap: 8px; }
+.quick-spacer { flex: 1; }
+.quick-round { width: 40px; height: 40px; border-radius: 50%; background: color-mix(in srgb, var(--island-text-color) 9%, var(--island-bg-color)); display: grid; place-items: center; flex: none; }
+.quick-round:hover, .quick-icon:hover { background: color-mix(in srgb, var(--island-text-color) 20%, var(--island-bg-color)); }
+.quick-volume { height: 29px; }
+.quick-icon { width: 28px; height: 28px; border-radius: 50%; background: transparent; display: grid; place-items: center; flex: none; }
+.quick-volume input { flex: 1; min-width: 0; appearance: none; height: 18px; border-radius: 20px; outline: none; background: linear-gradient(to right, color-mix(in srgb, var(--island-text-color) 45%, var(--island-bg-color)) var(--volume), color-mix(in srgb, var(--island-text-color) 18%, var(--island-bg-color)) var(--volume)); cursor: pointer; }
+.quick-volume input::-webkit-slider-thumb { appearance: none; width: 22px; height: 22px; border-radius: 50%; background: var(--island-text-color); }
+.quick-controls-grid { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 46px; gap: 10px; }
+.quick-tile { min-width: 0; display: flex; border-radius: 24px; overflow: hidden; background: color-mix(in srgb, var(--island-text-color) 10%, var(--island-bg-color)); }
+.quick-tile.active { background: color-mix(in srgb, var(--island-text-color) 30%, var(--island-bg-color)); }
+.quick-tile > button { background: transparent; min-width: 0; padding: 0 13px; display: flex; align-items: center; gap: 8px; text-align: left; font-weight: 600; }
+.quick-tile > button:first-child { flex: 1; }
+.quick-tile > button:hover { background: #ffffff15; }
+.quick-tile > button svg { flex: none; }
+.quick-tile > button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quick-tile small { display: block; font-size: 10px; font-weight: 400; }
+.quick-tile .quick-tile-more { padding: 0 8px; background: #ffffff0b; }
+.quick-error { color: #ffb5b5; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 #Island input,
 #Island textarea,
 #Island select {
@@ -837,6 +864,50 @@ label {
   opacity: 0.15;
   cursor: default;
 }
+
+.node-ports-tab {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  padding: 18px 22px;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.node-ports-heading, .node-ports-main, .node-ports-sub {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.node-ports-heading { justify-content: space-between; }
+.node-ports-title { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 700; }
+.node-ports-hint { margin: 5px 0 12px; font-size: 11px; opacity: .55; }
+.node-ports-list { overflow-y: auto; min-height: 0; flex: 1; }
+.node-ports-row {
+  border: 1px solid color-mix(in srgb, var(--island-text-color), transparent 88%);
+  background: color-mix(in srgb, var(--island-text-color), transparent 96%);
+  border-radius: 12px;
+  padding: 9px 11px;
+  margin-bottom: 7px;
+}
+.node-ports-main { min-width: 0; }
+.node-ports-number { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.node-ports-project { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; font-size: 12px; }
+.node-ports-pid { font-size: 10px; opacity: .5; white-space: nowrap; }
+.node-ports-sub { justify-content: space-between; margin-top: 4px; font-size: 11px; opacity: .7; }
+.node-ports-sub button, .node-ports-refresh {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+}
+.node-ports-message { text-align: center; font-size: 12px; opacity: .6; margin: 36px 0; }
 
 @keyframes marquee {
   0% {

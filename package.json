@@ -1,6 +1,6 @@
 {
-  "name": "ripple",
-  "productName": "Ripple",
+  "name": "ripple-custom",
+  "productName": "Ripple Custom",
   "version": "3.3.0",
   "description": "A Dynamic Island for All",
   "main": ".vite/build/main.js",
@@ -10,6 +10,7 @@
     "package": "electron-forge package",
     "make": "electron-forge make",
     "publish": "electron-forge publish",
+    "test": "node --test",
     "lint": "echo \"No linting configured\""
   },
   "keywords": [],
@@ -47,5 +48,8 @@
     "react-markdown": "^10.1.0",
     "spotify-node-applescript": "^1.1.1",
     "x11": "^4.3.0"
+  },
+  "allowScripts": {
+    "electron@38.7.2": true
   }
 }

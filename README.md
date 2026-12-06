@@ -1,168 +1,73 @@
-# Ripple
+# CodeDock
 
-**Dynamic Island, but for everyone**
+Uma ilha interativa para a área de trabalho, com atalhos, controles rápidos e ferramentas para desenvolvimento. O CodeDock é uma versão personalizada do [Ripple, de TopMyster](https://github.com/TopMyster/Ripple), em desenvolvimento e validada inicialmente no Zorin OS com X11.
 
-Ripple is a cross-platform desktop application that recreates Apple's Dynamic Island experience on Windows, Linux, and macOS. It's a notification hub, widget system, and smart assistant that stays out of your way until you need it.
+> O nome exibido pelo aplicativo nesta versão de desenvolvimento ainda é **Ripple Custom**. A identidade definitiva e os instaladores serão preparados em uma etapa posterior.
 
-<div align="center">
+## O que já está disponível
 
-[![Discord](https://img.shields.io/badge/Discord-Join%20Us-5865F2)](https://discord.gg/a2xzVkxFVg)
-[![License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
-[![Version](https://img.shields.io/badge/Version-3.3.0-blue)](package.json)
+- **Ilha animada:** expanda a interface com um clique. O atalho global padrão `Ctrl + Alt + I` oculta ou mostra a ilha; ao voltar, ela abre expandida e recebe o foco do teclado. O atalho pode ser alterado nas configurações.
+- **Controles rápidos:** a segunda aba reúne volume, Bluetooth, perfil de energia, luz noturna e estilo escuro. Também oferece acesso à captura de tela, configurações, bloqueio da sessão e menu de energia. Os controles seguem as cores escolhidas para a ilha e mostram o estado do sistema.
+- **Portas Node:** lista servidores TCP em escuta dos processos Node do usuário, com porta, endereço, PID e diretório do projeto. A lista é atualizada a cada cinco segundos e oferece um botão para abrir o endereço no navegador.
+- **Abas do Ripple:** pesquisa, aplicativos rápidos, informações do sistema, mídia quando disponível, assistente, área de transferência, tarefas e configurações.
 
-https://github.com/user-attachments/assets/a7b9ed8a-97b5-4603-bad7-6f4c4bef1f5d
+## Atalhos e navegação
 
-</div>
+| Ação | Atalho |
+| --- | --- |
+| Mostrar ou ocultar a ilha | `Ctrl + Alt + I` por padrão; configurável |
+| Próxima aba / aba anterior | `Ctrl + →` / `Ctrl + ←`, com a ilha em foco |
+| Ir diretamente a uma aba | `Ctrl + 1` até `Ctrl + 9`, com a ilha em foco |
 
----
+A navegação com `Ctrl` e as setas percorre as abas visíveis e retorna ao início depois da última. Também é possível usar as setas ou o movimento horizontal do mouse dentro da ilha.
 
-## Features
+## Executar em desenvolvimento
 
-### Core Functionality
-- **Multi-Monitor & Desktop Support** — Island syncs seamlessly across all desktops and monitors
-- **Media Controls** — Now playing preview with playback controls for your music
-- **Customizable Themes** — Multiple themes including Win95, SleekBlack, and more
-- **Quick Apps** — One-click access to 4 apps of your choice
-- **Keyboard Shortcuts** — Quick navigation with Ctrl + number shortcuts
+### Requisitos
 
-### Information & Alerts
-- **Weather Display** — Real-time weather information
-- **Battery Alerts** — Charging status and low battery notifications
-- **Bluetooth Alerts** — Get notified when devices connect/disconnect
-
-### Smart Features
-- **AI Ask Feature** — Integrated AI assistant powered by Groq
-- **Browser Search** — Quick search integration
-- **Clipboard Manager** — Access your clipboard history
-- **Tasks List** — Built-in task management
-
----
-
-## Quick Start
-
-### Installation
-
-Download the latest release for your platform:
-- **Windows**: `.exe` installer
-- **macOS**: `.dmg` package (Intel & Apple Silicon supported)
-- **Linux**: `.deb` or `.rpm` packages
-
-[Download Latest Release](https://github.com/TopMyster/Ripple/releases)
-
-### First Run
-1. Install and launch Ripple
-2. The Island will appear on your screen
-3. **Click** the Island to open Large Mode
-4. **Hover** over it to see Quick Mode
-5. Visit **Settings** (last tab) to customize everything
-
----
-
-## How to Use
-
-### The Three Modes
-
-**Still Mode** — The default idle state
-- Compact display
-- Minimal visual footprint
-- Ready to expand on interaction
-
-**Quick Mode** — Hover over the Island
-- See current time, weather, and battery status
-- If music is playing, view now-playing info
-- Hover playback controls for music
-
-**Large Mode** — Click the Island
-- Full interface with all tabs
-- Switch tabs with arrow keys or mouse scroll
-- Access all features and settings
-- Default view for focused work
-
-### Using Tabs
-- **Arrow Keys** — Navigate between tabs
-- **Mouse Wheel** — Scroll horizontally between tabs
-- **Ctrl + Number** — Jump to a specific tab
-
-
----
-
-## Build & Development
-
-### Prerequisites
-- **Node.js** 16+ and npm
-- Platform-specific build tools:
-  - **Windows**: Visual Studio Build Tools
-  - **macOS**: Xcode Command Line Tools
-  - **Linux**: Build essentials (`build-essential` on Ubuntu/Debian)
-
-### Development Setup
+- Node.js 22 e npm. A instalação limpa foi validada com Node.js 22; nesta máquina, o instalador do Electron não concluiu corretamente com Node.js 26.
+- Linux com sessão gráfica X11 e as bibliotecas necessárias ao Electron. A integração de controles rápidos foi feita para GNOME/Zorin.
+- Para todos os controles no Linux: `ss` (pacote `iproute2`), `wpctl` (WirePlumber), `nmcli`, `bluetoothctl`, `powerprofilesctl`, `gsettings`, `gnome-control-center`, `loginctl`, `gnome-session-quit` e `xmodmap`. Controles cuja dependência ou dispositivo não esteja disponível ficam indisponíveis.
 
 ```bash
-# Clone the repository
-git clone https://github.com/TopMyster/Ripple.git
-cd Ripple
-
-# Install dependencies
-npm install
-
-# Start development server
+# Use Node.js 22 antes de instalar as dependências.
+git clone https://github.com/GSantos43/codeDock.git
+cd codeDock
+npm ci
 npm start
 ```
 
-The development server will launch Ripple with hot reload enabled. Press `Ctrl+R` (or `Cmd+R` on macOS) to refresh the app.
+Para rodar os testes automatizados:
 
-#### Build for Current OS
 ```bash
-npm run make
+npm test
 ```
 
-#### Build for Specific Platforms
+O aplicativo usa dados de usuário próprios, separados da instalação original do Ripple. No Linux, eles ficam em `~/.config/Ripple Custom`.
 
-**Windows (x64)**
-```bash
-npm run make -- --platform=win32 --arch=x64
-```
+## Controles rápidos
 
-**Linux (x64)**
-```bash
-npm run make -- --platform=linux --arch=x64
-```
+O controle de volume usa a saída padrão de áudio. Bluetooth, luz noturna e estilo escuro alternam o estado do sistema. O botão de perfil de energia percorre os perfis disponíveis; a seta abre as configurações de energia. O botão **Cabeada** abre as configurações de rede. A captura de tela aciona a interface nativa configurada para a tecla `Print` no X11.
 
-**macOS (Apple Silicon)**
-```bash
-npm run make -- --platform=darwin --arch=arm64
-```
+Os botões de bloqueio e energia chamam as opções da sessão do sistema. O menu de energia é apresentado pelo GNOME para que a ação seja escolhida ali.
 
-**macOS (Intel)**
-```bash
-npm run make -- --platform=darwin --arch=x64
-```
+## Limitações conhecidas
 
-> **Linux Note**: Building Linux packages requires `dpkg`, `fakeroot`, and `rpm`:
-> ```bash
-> sudo apt-get install dpkg fakeroot rpm
-> ```
+- A leitura de portas mostra apenas sockets TCP em escuta de processos `node` ou `nodejs` pertencentes ao usuário atual. Ela usa `ss` e `/proc` no Linux; processos de outros usuários, UDP e runtimes com outro nome não aparecem.
+- As integrações de controles rápidos e captura dependem dos serviços e comandos disponíveis; não foram validadas em Windows, macOS ou Wayland nativo.
+- A seleção permanente de monitor no X11 ainda precisa de ajustes. Em algumas configurações de múltiplas telas, o gerenciador de janelas pode reposicionar a ilha.
+- A funcionalidade de IA herdada do Ripple exige uma chave do provedor nas configurações e a armazena nos dados locais do aplicativo. Não compartilhe arquivos de configuração que contenham credenciais.
+- O projeto está em desenvolvimento: **ainda não há instaladores ou releases do CodeDock**. O empacotamento e sua validação virão depois das próximas funcionalidades.
 
-**Output**: Compiled binaries are found in `out/make/`
+## Estrutura
 
----
+- `src/Island.jsx`: interface principal, abas, animações e atalhos de navegação.
+- `src/QuickControlsTab.jsx` e `src/quickControls.mjs`: interface e integração dos controles rápidos.
+- `src/NodePortsTab.jsx` e `src/nodePorts.mjs`: interface e coleta das portas Node.
+- `src/main.js` e `src/preload.js`: janela Electron e comunicação com o sistema.
+- `test/`: testes automatizados.
+- `TASKS.md` e `DECISIONS.md`: andamento e decisões do projeto.
 
-## Contributing
+## Origem e licença
 
-We welcome contributions!:
-- Bug reports and fixes
-- New features and improvements
-- Documentation updates
-- Theme designs
-- Ideas and suggestions
-
-Please check [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
-
----
-
-## License
-
-Ripple is open source and available under the [MIT License](LICENSE).
-
----
-
+O CodeDock parte do [Ripple](https://github.com/TopMyster/Ripple). Agradecemos aos seus autores e colaboradores pela base do projeto. O aviso de direitos autorais original e os termos da licença MIT estão preservados em [LICENSE](LICENSE).

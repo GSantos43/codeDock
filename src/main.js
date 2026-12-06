@@ -1,5 +1,7 @@
 "use strict";
 import x11Module from "x11";
+import { getNodePorts } from "./nodePorts.mjs";
+import { getQuickControls, quickControlAction } from "./quickControls.mjs";
 
 const {
   app,
@@ -10,6 +12,7 @@ const {
   Tray,
   Menu,
   nativeImage,
+  globalShortcut,
 } = require("electron");
 const path = require("node:path");
 const { createRequire } = require("node:module");
@@ -27,9 +30,62 @@ let x11Display = null;
 let x11Shape = null;
 let pendingInputShape = null;
 let inputShapeCheckPending = false;
+let inputShapeCheckTimer = null;
+let inputShapeRetryTimer = null;
+let inputShapeRetryCount = 0;
+let inputShapeRequestId = 0;
 let activeDisplayId = null;
 let notchModeEnabled = false;
 let macNotchBridge;
+let islandShouldBeVisible = true;
+let visibilityFallback = null;
+let shortcutStatus = { shortcut: "Control+Alt+I", registered: false, error: null };
+
+const shortcutConfigPath = () => path.join(app.getPath("userData"), "shortcut.json");
+
+const isValidShortcut = (shortcut) =>
+  typeof shortcut === "string" &&
+  /^(?:(?:Control|Alt|Shift|Super)\+){1,4}(?:[A-Z0-9]|F(?:[1-9]|1[0-2])|Space)$/.test(shortcut) &&
+  new Set(shortcut.split("+").slice(0, -1)).size === shortcut.split("+").length - 1;
+
+const toggleIslandVisibility = () => {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+
+  islandShouldBeVisible = !islandShouldBeVisible;
+  if (visibilityFallback) clearTimeout(visibilityFallback);
+  visibilityFallback = null;
+
+  if (islandShouldBeVisible) {
+    showMainWindow();
+    mainWindow.webContents.send("island-visibility", true);
+    return;
+  }
+
+  mainWindow.webContents.send("island-visibility", false);
+  // If the renderer crashes, the shortcut must still be able to hide the window.
+  visibilityFallback = setTimeout(() => {
+    if (!islandShouldBeVisible && mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.hide();
+    }
+    visibilityFallback = null;
+  }, 500);
+};
+
+const registerIslandShortcut = (shortcut) => {
+  if (!isValidShortcut(shortcut)) {
+    return { ...shortcutStatus, error: "Use uma combinação com modificador e uma tecla." };
+  }
+  if (shortcut === shortcutStatus.shortcut && shortcutStatus.registered) {
+    return shortcutStatus;
+  }
+  if (!globalShortcut.register(shortcut, toggleIslandVisibility)) {
+    return { ...shortcutStatus, error: "Este atalho já está em uso no sistema." };
+  }
+
+  if (shortcutStatus.registered) globalShortcut.unregister(shortcutStatus.shortcut);
+  shortcutStatus = { shortcut, registered: true, error: null };
+  return shortcutStatus;
+};
 
 const getMacNotchBridge = () => {
   if (process.platform !== "darwin") return null;
@@ -73,6 +129,17 @@ const showMainWindow = () => {
   moveWindowToNotch();
 };
 
+const retryLinuxInputShape = () => {
+  if (mainWindowInputShapeReady || inputShapeRetryTimer || inputShapeRetryCount >= 20) return;
+  inputShapeRetryCount += 1;
+  inputShapeRetryTimer = setTimeout(() => {
+    inputShapeRetryTimer = null;
+    if (mainWindow && !mainWindow.isDestroyed() && pendingInputShape) {
+      applyLinuxInputShape(pendingInputShape);
+    }
+  }, 150);
+};
+
 const applyLinuxInputShape = (rect) => {
   if (!mainWindow || process.platform !== "linux") return;
 
@@ -106,10 +173,20 @@ const applyLinuxInputShape = (rect) => {
 
   if (mainWindowInputShapeReady || inputShapeCheckPending) return;
   inputShapeCheckPending = true;
+  const requestId = ++inputShapeRequestId;
+  inputShapeCheckTimer = setTimeout(() => {
+    if (requestId !== inputShapeRequestId) return;
+    inputShapeCheckPending = false;
+    retryLinuxInputShape();
+  }, 300);
   x11Shape.GetRectangles(windowId, x11Shape.Kind.Input, (error, result) => {
+    if (requestId !== inputShapeRequestId) return;
+    clearTimeout(inputShapeCheckTimer);
+    inputShapeCheckTimer = null;
     inputShapeCheckPending = false;
     if (error) {
       console.error("Failed to read Linux window input shape:", error);
+      retryLinuxInputShape();
       return;
     }
 
@@ -119,10 +196,12 @@ const applyLinuxInputShape = (rect) => {
     if (!actual || !bounds ||
         actual[2] >= bounds.width * scale || actual[3] >= bounds.height * scale) {
       console.error("Linux window input shape still covers the full window:", result.rectangles);
+      retryLinuxInputShape();
       return;
     }
 
     mainWindowInputShapeReady = true;
+    inputShapeRetryCount = 0;
     showMainWindow();
   });
 };
@@ -153,7 +232,24 @@ const initializeLinuxInputShape = () => {
   });
 };
 
-const { exec, spawn } = require('child_process');
+const { exec, execFile, spawn } = require('child_process');
+
+const openLinuxScreenshot = () => new Promise((resolve, reject) => {
+  if (!x11Display) return reject(new Error("Captura de tela indisponível nesta sessão."));
+  execFile("xmodmap", ["-pke"], { timeout: 3000 }, (error, output) => {
+    if (error) return reject(new Error("Não foi possível localizar a tecla de captura de tela."));
+    const match = output.match(/^keycode\s+(\d+)\s*=\s*Print(?:\s|$)/m);
+    if (!match) return reject(new Error("O atalho de captura de tela não foi encontrado."));
+    x11Display.client.require("xtest", (extensionError, xtest) => {
+      if (extensionError) return reject(new Error("A captura de tela não está disponível no X11."));
+      const keycode = Number(match[1]);
+      const root = x11Display.screen[0].root;
+      xtest.FakeInput(xtest.KeyPress, keycode, 0, root, 0, 0);
+      xtest.FakeInput(xtest.KeyRelease, keycode, 0, root, 0, 0);
+      resolve();
+    });
+  });
+});
 
 // --- App discovery providers ---
 
@@ -431,8 +527,51 @@ ipcMain.handle('debug-get-system-media-raw', async () => {
 });
 
 ipcMain.handle("focus-window", () => {
-  if (mainWindow) {
-    mainWindow.focus();
+  if (!mainWindow || mainWindow.isDestroyed() || !mainWindow.isVisible()) return;
+  if (process.platform === "linux" && x11Display) {
+    // X11 panel/override-redirect windows are not necessarily focused by the
+    // window manager on click, so explicitly direct keyboard input to ours.
+    const windowId = mainWindow.getNativeWindowHandle().readUInt32LE(0);
+    x11Display.client.SetInputFocus(windowId, 1);
+    return;
+  }
+  mainWindow.focus();
+});
+
+ipcMain.handle("get-node-ports", getNodePorts);
+ipcMain.handle("get-quick-controls", getQuickControls);
+ipcMain.handle("quick-control-action", async (_event, action, value) => {
+  try {
+    if (action === "screenshot" && process.platform === "linux") {
+      await openLinuxScreenshot();
+      return { state: await getQuickControls() };
+    }
+    return { state: await quickControlAction(action, value) };
+  }
+  catch (error) { return { error: error.message }; }
+});
+
+ipcMain.handle("get-island-shortcut", () => shortcutStatus);
+
+ipcMain.handle("set-island-shortcut", (_event, shortcut) => {
+  const result = registerIslandShortcut(shortcut);
+  if (!result.error && result.registered) {
+    try {
+      fs.mkdirSync(app.getPath("userData"), { recursive: true });
+      fs.writeFileSync(shortcutConfigPath(), JSON.stringify({ shortcut: result.shortcut }));
+    } catch (error) {
+      console.error("Failed to save island shortcut:", error);
+      return { ...result, error: "Atalho ativo, mas não foi possível salvá-lo." };
+    }
+  }
+  return result;
+});
+
+ipcMain.on("island-visibility-complete", (_event, visible) => {
+  if (!visible && !islandShouldBeVisible && mainWindow && !mainWindow.isDestroyed()) {
+    if (visibilityFallback) clearTimeout(visibilityFallback);
+    visibilityFallback = null;
+    mainWindow.hide();
   }
 });
 
@@ -540,7 +679,7 @@ ipcMain.handle("set-auto-launch", (event, enable) => {
       ".config",
       "autostart",
     );
-    const desktopFilePath = path.join(autostartPath, "ripple.desktop");
+    const desktopFilePath = path.join(autostartPath, "ripple-custom.desktop");
 
     try {
       if (enable) {
@@ -550,8 +689,8 @@ ipcMain.handle("set-auto-launch", (event, enable) => {
         const desktopFileContent = `[Desktop Entry]
 Type=Application
 Version=1.0
-Name=Ripple
-Comment=Ripple Desktop Assistant
+Name=Ripple Custom
+Comment=Ripple Custom Desktop Assistant
 Exec="${app.getPath("exe")}"\nIcon=${getIconPath()}
 Terminal=false
 `;
@@ -596,6 +735,13 @@ const getIconPath = () => {
 const createWindow = () => {
   mainWindowReady = false;
   mainWindowInputShapeReady = false;
+  inputShapeCheckPending = false;
+  inputShapeRetryCount = 0;
+  inputShapeRequestId += 1;
+  if (inputShapeCheckTimer) clearTimeout(inputShapeCheckTimer);
+  if (inputShapeRetryTimer) clearTimeout(inputShapeRetryTimer);
+  inputShapeCheckTimer = null;
+  inputShapeRetryTimer = null;
   const primaryDisplay = screen.getPrimaryDisplay();
   activeDisplayId = primaryDisplay.id;
   const { x, y, width, height } = primaryDisplay.bounds;
@@ -690,6 +836,13 @@ app.whenReady().then(() => {
   }
   initializeLinuxInputShape();
   createWindow();
+  let savedShortcut = "Control+Alt+I";
+  try {
+    savedShortcut = JSON.parse(fs.readFileSync(shortcutConfigPath(), "utf8")).shortcut;
+  } catch {
+    // Use the default shortcut on the first launch.
+  }
+  shortcutStatus = registerIslandShortcut(savedShortcut);
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) {
       createWindow();
@@ -703,16 +856,8 @@ app.whenReady().then(() => {
     tray = new Tray(trayIcon);
     const contextMenu = Menu.buildFromTemplate([
       {
-        label: "Show/Hide Ripple",
-        click: () => {
-          if (mainWindow) {
-            if (mainWindow.isVisible()) {
-              mainWindow.hide();
-            } else {
-              showMainWindow();
-            }
-          }
-        },
+        label: "Mostrar/ocultar Ripple Custom",
+        click: toggleIslandVisibility,
       },
       { type: "separator" },
       {
@@ -722,7 +867,7 @@ app.whenReady().then(() => {
         },
       },
     ]);
-    tray.setToolTip("Ripple");
+    tray.setToolTip("Ripple Custom");
     tray.setContextMenu(contextMenu);
   } catch (e) {
     console.error("Failed to create tray:", e);
@@ -730,8 +875,13 @@ app.whenReady().then(() => {
 });
 
 app.on("before-quit", () => {
+  if (visibilityFallback) clearTimeout(visibilityFallback);
+  if (inputShapeCheckTimer) clearTimeout(inputShapeCheckTimer);
+  if (inputShapeRetryTimer) clearTimeout(inputShapeRetryTimer);
   if (x11Display?.client) x11Display.client.terminate();
 });
+
+app.on("will-quit", () => globalShortcut.unregisterAll());
 
 ipcMain.handle("get-system-media", async () => {
   return new Promise((resolve) => {

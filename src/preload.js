@@ -21,5 +21,16 @@ contextBridge.exposeInMainWorld('electronAPI', {
   updateWindowPosition: (xPerc, yPx) => ipcRenderer.invoke('update-window-position', xPerc, yPx),
   setAutoLaunch: (enable) => process.platform !== 'darwin' ? ipcRenderer.invoke('set-auto-launch', enable) : Promise.resolve(),
   focusWindow: () => ipcRenderer.invoke('focus-window'),
+  getNodePorts: () => ipcRenderer.invoke('get-node-ports'),
+  getQuickControls: () => ipcRenderer.invoke('get-quick-controls'),
+  quickControlAction: (action, value) => ipcRenderer.invoke('quick-control-action', action, value),
+  getIslandShortcut: () => ipcRenderer.invoke('get-island-shortcut'),
+  setIslandShortcut: (shortcut) => ipcRenderer.invoke('set-island-shortcut', shortcut),
+  onIslandVisibility: (callback) => {
+    const listener = (_event, visible) => callback(visible);
+    ipcRenderer.on('island-visibility', listener);
+    return () => ipcRenderer.removeListener('island-visibility', listener);
+  },
+  islandVisibilityComplete: (visible) => ipcRenderer.send('island-visibility-complete', visible),
   platform: process.platform
 });

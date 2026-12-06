@@ -5,7 +5,7 @@ const { FuseV1Options, FuseVersion } = require('@electron/fuses');
 module.exports = {
   packagerConfig: {
     asar: true,
-    executableName: 'ripple',
+    executableName: 'ripple-custom',
     icon: 'src/assets/icons/icon',
     extraResource: [
       path.join(__dirname, 'src/assets/icons/icon.png'),
@@ -128,8 +128,8 @@ module.exports = {
       config: {
         options: {
           icon: path.join(__dirname, 'src/assets/icons/icon.png'),
-          executableName: 'ripple',
-          name: 'ripple',
+          executableName: 'ripple-custom',
+          name: 'ripple-custom',
           desktopTemplate: path.join(__dirname, 'scripts/ripple.desktop.ejs'),
         }
       },
@@ -139,7 +139,7 @@ module.exports = {
       config: {
         options: {
           icon: path.join(__dirname, 'src/assets/icons/icon.png'),
-          name: 'ripple',
+          name: 'ripple-custom',
           execArguments: ['--ozone-platform=x11'],
         }
       },
