@@ -2,6 +2,7 @@
 import x11Module from "x11";
 import { getNodePorts } from "./nodePorts.mjs";
 import { getQuickControls, quickControlAction } from "./quickControls.mjs";
+import { getLinuxMedia, controlLinuxMedia } from "./linuxMedia.mjs";
 
 const {
   app,
@@ -23,6 +24,7 @@ if (process.platform === "linux") {
 }
 const x11 = process.platform === "linux" ? x11Module : null;
 let tray = null;
+let isQuitting = false;
 let mainWindow = null;
 let mainWindowReady = false;
 let mainWindowInputShapeReady = false;
@@ -121,12 +123,32 @@ const showMainWindow = () => {
   if (process.platform === "linux" && !mainWindowInputShapeReady) return;
 
   mainWindow.show();
+  if (process.platform === "linux") {
+    mainWindow.setSkipTaskbar(true);
+    hideLinuxWindowFromTaskbar();
+  }
   mainWindow.setAlwaysOnTop(
     true,
     process.platform === "linux" ? "screen-saver" : "pop-up-menu",
   );
   mainWindow.focus();
   moveWindowToNotch();
+};
+
+const hideLinuxWindowFromTaskbar = () => {
+  if (!x11Display || !mainWindow || mainWindow.isDestroyed()) return;
+  const client = x11Display.client;
+  const windowId = mainWindow.getNativeWindowHandle().readUInt32LE(0);
+  const names = ["_NET_WM_STATE", "_NET_WM_STATE_SKIP_TASKBAR", "_NET_WM_STATE_SKIP_PAGER"];
+  Promise.all(names.map((name) => new Promise((resolve, reject) => {
+    client.InternAtom(false, name, (error, atom) => error ? reject(error) : resolve(atom));
+  }))).then(([state, skipTaskbar, skipPager]) => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    client.SendEvent(x11Display.screen[0].root, false, (1 << 19) | (1 << 20), {
+      name: "ClientMessage", format: 32, wid: windowId, message_type: state,
+      data: [1, skipTaskbar, skipPager, 1, 0],
+    });
+  }).catch((error) => console.error("Failed to hide window from taskbar:", error));
 };
 
 const retryLinuxInputShape = () => {
@@ -553,6 +575,12 @@ ipcMain.handle("quick-control-action", async (_event, action, value) => {
 
 ipcMain.handle("get-island-shortcut", () => shortcutStatus);
 
+ipcMain.handle("get-linux-media", (_event, selected) => getLinuxMedia(selected));
+ipcMain.handle("control-linux-media", async (_event, id, action, position) => {
+  try { await controlLinuxMedia(id, action, position); return { error: null }; }
+  catch (error) { return { error: error.message }; }
+});
+
 ipcMain.handle("set-island-shortcut", (_event, shortcut) => {
   const result = registerIslandShortcut(shortcut);
   if (!result.error && result.registered) {
@@ -804,7 +832,12 @@ const createWindow = () => {
     }
   }, 5000);
 
-  mainWindow.on("close", () => {
+  mainWindow.on("close", (event) => {
+    if (isLinux && !isQuitting) {
+      event.preventDefault();
+      if (islandShouldBeVisible) toggleIslandVisibility();
+      return;
+    }
     if (process.platform === "darwin" && notchModeEnabled) {
       const bridge = getMacNotchBridge();
       if (bridge) bridge.setWindowTopEdge(mainWindow.getNativeWindowHandle(), false);
@@ -849,7 +882,7 @@ app.whenReady().then(() => {
     }
   });
 
-  try {
+  if (process.platform !== "linux") try {
     const iconPath = getIconPath();
     const icon = nativeImage.createFromPath(iconPath);
     const trayIcon = icon.resize({ width: 16, height: 16 });
@@ -875,6 +908,7 @@ app.whenReady().then(() => {
 });
 
 app.on("before-quit", () => {
+  isQuitting = true;
   if (visibilityFallback) clearTimeout(visibilityFallback);
   if (inputShapeCheckTimer) clearTimeout(inputShapeCheckTimer);
   if (inputShapeRetryTimer) clearTimeout(inputShapeRetryTimer);

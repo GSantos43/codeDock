@@ -9,6 +9,7 @@ Uma ilha interativa para a área de trabalho, com atalhos, controles rápidos e 
 - **Ilha animada:** expanda a interface com um clique. O atalho global padrão `Ctrl + Alt + I` oculta ou mostra a ilha; ao voltar, ela abre expandida e recebe o foco do teclado. O atalho pode ser alterado nas configurações.
 - **Controles rápidos:** a segunda aba reúne volume, Bluetooth, perfil de energia, luz noturna e estilo escuro. Também oferece acesso à captura de tela, configurações, bloqueio da sessão e menu de energia. Os controles seguem as cores escolhidas para a ilha e mostram o estado do sistema.
 - **Portas Node:** lista servidores TCP em escuta dos processos Node do usuário, com porta, endereço, PID e diretório do projeto. A lista é atualizada a cada cinco segundos e oferece um botão para abrir o endereço no navegador.
+- **Música:** controla players compatíveis com MPRIS no Linux, incluindo aplicativos de música e navegadores compatíveis. A aba permite selecionar a fonte, ver informações e capa e usar os controles disponíveis em cada player. A biblioteca necessária é instalada com as dependências do CodeDock; não é preciso instalar `playerctl`.
 - **Abas do Ripple:** pesquisa, aplicativos rápidos, informações do sistema, mídia quando disponível, assistente, área de transferência, tarefas e configurações.
 
 ## Atalhos e navegação
@@ -56,6 +57,8 @@ Os botões de bloqueio e energia chamam as opções da sessão do sistema. O men
 - A leitura de portas mostra apenas sockets TCP em escuta de processos `node` ou `nodejs` pertencentes ao usuário atual. Ela usa `ss` e `/proc` no Linux; processos de outros usuários, UDP e runtimes com outro nome não aparecem.
 - As integrações de controles rápidos e captura dependem dos serviços e comandos disponíveis; não foram validadas em Windows, macOS ou Wayland nativo.
 - A seleção permanente de monitor no X11 ainda precisa de ajustes. Em algumas configurações de múltiplas telas, o gerenciador de janelas pode reposicionar a ilha.
+- O player controla aplicativos externos que expõem MPRIS; ele não reproduz arquivos locais por conta própria. Capas, duração, busca e controles dependem do aplicativo de mídia.
+- O volume individual usa o controle do player ou, no Chrome, o fluxo de áudio identificado pelo PipeWire. Se houver mais de um fluxo correspondente e não for possível identificar a música com segurança, o controle fica indisponível até que a ambiguidade seja resolvida.
 - A funcionalidade de IA herdada do Ripple exige uma chave do provedor nas configurações e a armazena nos dados locais do aplicativo. Não compartilhe arquivos de configuração que contenham credenciais.
 - O projeto está em desenvolvimento: **ainda não há instaladores ou releases do CodeDock**. O empacotamento e sua validação virão depois das próximas funcionalidades.
 

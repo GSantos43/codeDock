@@ -1,10 +1,12 @@
-import { useState, useEffect, useRef } from "react";
+import DockSelect from "./DockSelect.jsx";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { Groq } from "groq-sdk";
 import { motion, AnimatePresence } from "framer-motion";
 import ReactMarkdown from "react-markdown";
 import { Camera, Mic, SkipBackIcon, Play, Pause, SkipForwardIcon, Music, Headphones, Zap, Settings, Sun, Cloud, Droplets, Trash2, ChevronRight, ChevronLeft, Plus, Check, X, CloudRain, CloudSnow, CloudLightning, CloudSun, Moon, Eye, EyeOff, GripVertical, List, Search, Star, Server } from "lucide-react";
 import NodePortsTab from "./NodePortsTab.jsx";
 import QuickControlsTab from "./QuickControlsTab.jsx";
+import MediaPlayerTab from "./MediaPlayerTab.jsx";
 import "./App.css";
 
 //Get Date
@@ -183,6 +185,11 @@ export default function Island() {
   const [charging, setCharging] = useState(false);
   const [chargingAlert, setChargingAlert] = useState(false);
   const [spotifyTrack, setSpotifyTrack] = useState(null);
+  const [media, setMedia] = useState({ players: [], track: null, error: null });
+  const [selectedPlayer, setSelectedPlayer] = useState("");
+  const [mediaMessage, setMediaMessage] = useState("");
+  const [volumePanelOpen, setVolumePanelOpen] = useState(false);
+  const closeVolumePanel = useCallback(() => setVolumePanelOpen(false), []);
   const [bluetooth, setBluetooth] = useState(false);
   const [bluetoothAlert, setBluetoothAlert] = useState(false);
   const [cameraInUse, setCameraInUse] = useState(false);
@@ -208,7 +215,7 @@ export default function Island() {
   const isMusicActive = !!spotifyTrack;
   const visibleTabs = tabOrder.filter(id => {
     if (hiddenTabs.includes(id)) return false;
-    if (id === 3 && !isMusicActive) return false;
+    if (id === 3 && !isMusicActive && window.electronAPI?.platform !== 'linux') return false;
     return true;
   });
 
@@ -218,6 +225,9 @@ export default function Island() {
   });
 
   const currentTab = currentTabId;
+  useEffect(() => {
+    if (currentTab !== 3 || mode !== 'large' || !isIslandVisible || !media.track) setVolumePanelOpen(false);
+  }, [currentTab, mode, isIslandVisible, media.track]);
   const totalTabs = visibleTabs.length;
 
   const [showPausedQuickView, setShowPausedQuickView] = useState(false);
@@ -453,7 +463,7 @@ export default function Island() {
     )
   );
   let width = mode === "large"
-    ? (currentTab === 7 ? 495 : currentTab === 8 ? 455 : currentTab === 9 ? 390 : currentTab === 1 ? 480 : currentTab === 3 ? 330 : currentTab === 0 ? 405 : 380)
+    ? (currentTab === 7 ? 495 : currentTab === 8 ? 455 : currentTab === 9 ? 390 : currentTab === 1 ? 480 : currentTab === 3 ? 390 : currentTab === 0 ? 405 : 380)
     : (mode === "quick" && isPlaying && !alert && !chargingAlert && !bluetoothAlert && !cameraAlert && !microphoneAlert)
       ? nowPlayingWidth
       : (mode === "quick" || alert || chargingAlert || bluetoothAlert || cameraAlert || microphoneAlert)
@@ -468,7 +478,7 @@ export default function Island() {
   const quickTextFadeWidth = notchModeEnabled ? 5 : 15;
   const notchContentInset = notchModeEnabled ? 34 : 0;
   let height = mode === "large"
-    ? (currentTab === 7 ? (positionMode === "free" ? 425 : 345) : currentTab === 8 ? 300 : currentTab === 9 ? 300 : currentTab === 6 ? 250 : currentTab === 3 ? 150 : currentTab === 0 ? 120 : currentTab === 1 ? 210 : 190) + notchContentInset
+    ? (currentTab === 7 ? (positionMode === "free" ? 425 : 345) : currentTab === 8 ? 300 : currentTab === 9 ? 300 : currentTab === 6 ? 250 : currentTab === 3 ? 220 : currentTab === 0 ? 120 : currentTab === 1 ? 210 : 190) + notchContentInset
     : notchModeEnabled ? 34 : 40;
 
   const normalizeApps = (arr) => arr.map(a => typeof a === 'string' ? { name: a, launch: a } : a);
@@ -1086,6 +1096,25 @@ export default function Island() {
 
   // Now Playing
   useEffect(() => {
+    if (window.electronAPI?.platform === 'linux') {
+      let active = true;
+      let busy = false;
+      const refresh = async () => {
+        if (busy) return;
+        busy = true;
+        try {
+          const snapshot = await window.electronAPI.getLinuxMedia(selectedPlayer || null);
+          if (!active) return;
+          if (selectedPlayer && !snapshot.players.some(player => player.id === selectedPlayer)) setSelectedPlayer('');
+          setMedia(snapshot);
+          setSpotifyTrack(snapshot.track);
+        } catch { if (active) setMedia({ players: [], track: null, error: 'Não foi possível consultar os players.' }); }
+        finally { busy = false; }
+      };
+      refresh();
+      const interval = setInterval(refresh, 2000);
+      return () => { active = false; clearInterval(interval); };
+    }
     const fetchMedia = async () => {
       if (window.electronAPI?.getSystemMedia) {
         try {
@@ -1100,7 +1129,17 @@ export default function Island() {
     fetchMedia();
     const interval = setInterval(fetchMedia, 2000);
     return () => clearInterval(interval);
-  }, []);
+  }, [selectedPlayer]);
+
+  const mediaAction = async (action, position) => {
+    if (window.electronAPI?.platform !== 'linux') return window.electronAPI.controlSystemMedia(action);
+    if (!media.track) return;
+    const result = await window.electronAPI.controlLinuxMedia(media.track.id, action, position);
+    setMediaMessage(result.error || '');
+    const snapshot = await window.electronAPI.getLinuxMedia(selectedPlayer || null);
+    setMedia(snapshot);
+    setSpotifyTrack(snapshot.track);
+  };
 
   useEffect(() => localStorage.setItem("tasks", JSON.stringify(tasks)), [tasks]);
 
@@ -1256,11 +1295,12 @@ export default function Island() {
     if (!element) return;
 
     const bounds = element.getBoundingClientRect();
+    const volumeBounds = document.getElementById('music-volume-card')?.getBoundingClientRect();
     const padding = 28;
-    const x = Math.max(0, Math.floor(bounds.left - padding));
-    const y = Math.max(0, Math.floor(bounds.top - padding));
-    const right = Math.min(window.innerWidth, Math.ceil(bounds.right + padding));
-    const bottom = Math.min(window.innerHeight, Math.ceil(bounds.bottom + padding));
+    const x = Math.max(0, Math.floor(Math.min(bounds.left, volumeBounds?.left ?? bounds.left) - padding));
+    const y = Math.max(0, Math.floor(Math.min(bounds.top, volumeBounds?.top ?? bounds.top) - padding));
+    const right = Math.min(window.innerWidth, Math.ceil(Math.max(bounds.right, volumeBounds?.right ?? bounds.right) + padding));
+    const bottom = Math.min(window.innerHeight, Math.ceil(Math.max(bounds.bottom, volumeBounds?.bottom ?? bounds.bottom) + padding));
     const rect = {
       x,
       y,
@@ -1281,7 +1321,8 @@ export default function Island() {
   useEffect(() => {
     syncLinuxWindowShape();
     window.addEventListener("resize", syncLinuxWindowShape);
-    return () => window.removeEventListener("resize", syncLinuxWindowShape);
+    window.addEventListener("codedock-volume-shape", syncLinuxWindowShape);
+    return () => { window.removeEventListener("resize", syncLinuxWindowShape); window.removeEventListener("codedock-volume-shape", syncLinuxWindowShape); };
   }, []);
 
   return (
@@ -1301,6 +1342,7 @@ export default function Island() {
       }}
       onMouseLeave={() => {
         suppressClick.current = false;
+        if (volumePanelOpen) return;
         if (isDraggingRef.current) return;
         setIsHovered(false);
         if (window.electronAPI) {
@@ -1518,7 +1560,7 @@ export default function Island() {
                       transition={{ duration: 0.25, ease: "easeInOut" }}
                       onClick={(e) => {
                         e.stopPropagation();
-                        window.electronAPI.controlSystemMedia('playpause');
+                        mediaAction('playpause');
                       }}
                       onMouseEnter={() => {
                         if (window.electronAPI) window.electronAPI.setIgnoreMouseEvents(false, false);
@@ -1818,7 +1860,10 @@ export default function Island() {
             )}
 
             {/* Now Playing*/}
-            {currentTab === 3 && (
+            {currentTab === 3 && window.electronAPI?.platform === 'linux' && (
+              <MediaPlayerTab media={media} selected={selectedPlayer} onSelect={setSelectedPlayer} onAction={mediaAction} message={mediaMessage} color={textColor} background={bgColor} volumeOpen={volumePanelOpen} onToggleVolume={() => setVolumePanelOpen(open => !open)} onCloseVolume={closeVolumePanel} />
+            )}
+            {currentTab === 3 && window.electronAPI?.platform !== 'linux' && (
               <div style={{
                 display: 'flex',
                 alignItems: 'center',
@@ -2337,18 +2382,18 @@ export default function Island() {
                   <h3 style={{ fontSize: 13, textTransform: 'uppercase', opacity: 0.5, letterSpacing: '0.05em' }}>General</h3>
                   <div className="settings-row">
                     <span className="settings-label">12/24 Hour Format</span>
-                    <select value={hourFormat ? "12-hr" : "24-hr"} onChange={handleHourFormatChange}>
+                    <DockSelect value={hourFormat ? "12-hr" : "24-hr"} onChange={handleHourFormatChange}>
                       <option value="12-hr">12-hour</option>
                       <option value="24-hr">24-hour</option>
-                    </select>
+                    </DockSelect>
                   </div>
                   {window.electronAPI?.platform !== 'darwin' && (
                     <div className="settings-row">
                       <span className="settings-label">Auto Launch on Boot</span>
-                      <select value={autoLaunchEnabled ? "true" : "false"} onChange={handleAutoLaunchChange}>
+                      <DockSelect value={autoLaunchEnabled ? "true" : "false"} onChange={handleAutoLaunchChange}>
                         <option value="true">Enabled</option>
                         <option value="false">Disabled</option>
-                      </select>
+                      </DockSelect>
                     </div>
                   )}
                   <div className="settings-row">
@@ -2367,11 +2412,11 @@ export default function Island() {
                   {displays.length > 0 && (
                     <div className="settings-row">
                       <span className="settings-label">Target Display</span>
-                      <select value={currentDisplayId} onChange={handleDisplayChange}>
+                      <DockSelect value={currentDisplayId} onChange={handleDisplayChange}>
                         {displays.map(d => (
                           <option key={d.id} value={d.id}>{d.label}</option>
                         ))}
-                      </select>
+                      </DockSelect>
                     </div>
                   )}
                 </div>
@@ -2466,7 +2511,7 @@ export default function Island() {
                   <h3 style={{ fontSize: 13, textTransform: 'uppercase', opacity: 0.5, letterSpacing: '0.05em' }}>Island Style</h3>
                   <div className="settings-row">
                     <span className="settings-label">Notch Mode</span>
-                    <select
+                    <DockSelect
                       value={notchModeEnabled ? "true" : "false"}
                       onChange={(e) => {
                         const enabled = e.target.value === "true";
@@ -2477,15 +2522,15 @@ export default function Island() {
                     >
                       <option value="true">Enabled</option>
                       <option value="false">Disabled</option>
-                    </select>
+                    </DockSelect>
                   </div>
                   <div className="settings-row">
                     <span className="settings-label">Theme</span>
-                    <select value={theme} onChange={(e) => setTheme(e.target.value)}>
+                    <DockSelect value={theme} onChange={(e) => setTheme(e.target.value)}>
                       <option value="none">Default</option>
                       <option value="sleek-black">Sleek Black</option>
                       <option value="win95">Windows 95</option>
-                    </select>
+                    </DockSelect>
                   </div>
                   <div className="settings-section" style={{ alignItems: 'center', background: 'rgba(255,255,255,0.03)', padding: '15px', borderRadius: '18px', border: '1px solid rgba(255,255,255,0.05)' }}>
                     <span className="settings-label" style={{ textAlign: 'center', marginBottom: '8px', opacity: 1, color: textColor }}>Position Mode</span>
@@ -2591,17 +2636,17 @@ export default function Island() {
                   </AnimatePresence>
                   <div className="settings-row">
                     <span className="settings-label">Island Border</span>
-                    <select value={islandBorderEnabled ? "true" : "false"} onChange={handleIslandBorderChange}>
+                    <DockSelect value={islandBorderEnabled ? "true" : "false"} onChange={handleIslandBorderChange}>
                       <option value="true">Show</option>
                       <option value="false">Hide</option>
-                    </select>
+                    </DockSelect>
                   </div>
                   <div className="settings-row">
                     <span className="settings-label">Hide When Inactive</span>
-                    <select value={hideNotActiveIslandEnabled ? "true" : "false"} onChange={handlehideNotActiveIslandChange}>
+                    <DockSelect value={hideNotActiveIslandEnabled ? "true" : "false"} onChange={handlehideNotActiveIslandChange}>
                       <option value="true">Yes</option>
                       <option value="false">No</option>
-                    </select>
+                    </DockSelect>
                   </div>
                 </div>
 
@@ -2642,31 +2687,31 @@ export default function Island() {
                   <h3 style={{ fontSize: 13, textTransform: 'uppercase', opacity: 0.5, letterSpacing: '0.05em' }}>Features</h3>
                   <div className="settings-row">
                     <span className="settings-label">Low Battery Alerts</span>
-                    <select value={batteryAlertsEnabled ? "true" : "false"} onChange={handleBatteryAlertsChange}>
+                    <DockSelect value={batteryAlertsEnabled ? "true" : "false"} onChange={handleBatteryAlertsChange}>
                       <option value="true">Enabled</option>
                       <option value="false">Disabled</option>
-                    </select>
+                    </DockSelect>
                   </div>
                   <div className="settings-row">
                     <span className="settings-label">Standby Mode</span>
-                    <select value={standbyBorderEnabled ? "true" : "false"} onChange={handleStandbyChange}>
+                    <DockSelect value={standbyBorderEnabled ? "true" : "false"} onChange={handleStandbyChange}>
                       <option value="true">Enabled</option>
                       <option value="false">Disabled</option>
-                    </select>
+                    </DockSelect>
                   </div>
                   <div className="settings-row">
                     <span className="settings-label">Large Standby Mode</span>
-                    <select value={largeStandbyEnabled ? "true" : "false"} onChange={handleLargeStandbyChange}>
+                    <DockSelect value={largeStandbyEnabled ? "true" : "false"} onChange={handleLargeStandbyChange}>
                       <option value="true">Enabled</option>
                       <option value="false">Disabled</option>
-                    </select>
+                    </DockSelect>
                   </div>
                   <div className="settings-row">
                     <span className="settings-label">Show Info when idle</span>
-                    <select value={showInfoWhenIdleEnabled ? "true" : "false"} onChange={handleShowInfoWhenIdleChange}>
+                    <DockSelect value={showInfoWhenIdleEnabled ? "true" : "false"} onChange={handleShowInfoWhenIdleChange}>
                       <option value="true">Enabled</option>
                       <option value="false">Disabled</option>
-                    </select>
+                    </DockSelect>
                   </div>
                 </div>
 
@@ -2686,10 +2731,10 @@ export default function Island() {
                   </div>
                   <div className="settings-row">
                     <span className="settings-label">Unit</span>
-                    <select value={weatherUnit} onChange={handleWeatherUnitChange}>
+                    <DockSelect value={weatherUnit} onChange={handleWeatherUnitChange}>
                       <option value="f">Fahrenheit (°F)</option>
                       <option value="c">Celsius (°C)</option>
-                    </select>
+                    </DockSelect>
                   </div>
                 </div>
 
@@ -2815,7 +2860,7 @@ export default function Island() {
                   <h3 style={{ fontSize: 13, textTransform: 'uppercase', opacity: 0.5, letterSpacing: '0.05em' }}>Integrations</h3>
                   <div className="settings-row">
                     <span className="settings-label">AI Provider</span>
-                    <select
+                    <DockSelect
                       value={aiProvider}
                       onChange={(e) => {
                         setAiProvider(e.target.value);
@@ -2827,7 +2872,7 @@ export default function Island() {
                     >
                       <option value="groq">Groq</option>
                       <option value="openrouter">OpenRouter</option>
-                    </select>
+                    </DockSelect>
                   </div>
                   <div className="settings-row" style={{ flexDirection: 'column', alignItems: 'flex-start' }}>
                     <span className="settings-label">AI Model</span>

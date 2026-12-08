@@ -6,6 +6,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
   setWindowInputShape: (rect) => ipcRenderer.send('set-window-input-shape', rect),
   getSystemMedia: () => ipcRenderer.invoke('get-system-media'),
+  getLinuxMedia: (selected) => ipcRenderer.invoke('get-linux-media', selected),
+  controlLinuxMedia: (id, action, position) => ipcRenderer.invoke('control-linux-media', id, action, position),
   debugGetSystemMediaRaw: () => ipcRenderer.invoke('debug-get-system-media-raw'),
   getBluetoothStatus: () => ipcRenderer.invoke('get-bluetooth-status'),
   getCameraStatus: () => ipcRenderer.invoke('get-camera-status'),
