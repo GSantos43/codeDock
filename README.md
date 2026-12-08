@@ -7,6 +7,7 @@ Uma ilha interativa para a área de trabalho, com atalhos, controles rápidos e 
 ## O que já está disponível
 
 - **Ilha animada:** expanda a interface com um clique. O atalho global padrão `Ctrl + Alt + I` oculta ou mostra a ilha; ao voltar, ela abre expandida e recebe o foco do teclado. O atalho pode ser alterado nas configurações.
+- **Fixar aberta:** o cadeado na tela com relógio mantém a ilha expandida mesmo ao mudar de aplicativo. A escolha é lembrada ao reiniciar; clique novamente para desafixar.
 - **Controles rápidos:** a segunda aba reúne volume, Bluetooth, perfil de energia, luz noturna e estilo escuro. Também oferece acesso à captura de tela, configurações, bloqueio da sessão e menu de energia. Os controles seguem as cores escolhidas para a ilha e mostram o estado do sistema.
 - **Portas Node:** lista servidores TCP em escuta dos processos Node do usuário, com porta, endereço, PID e diretório do projeto. A lista é atualizada a cada cinco segundos e oferece um botão para abrir o endereço no navegador.
 - **Música:** controla players compatíveis com MPRIS no Linux, incluindo aplicativos de música e navegadores compatíveis. A aba permite selecionar a fonte, ver informações e capa e usar os controles disponíveis em cada player. A biblioteca necessária é instalada com as dependências do CodeDock; não é preciso instalar `playerctl`.

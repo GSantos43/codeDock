@@ -3,7 +3,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { Groq } from "groq-sdk";
 import { motion, AnimatePresence } from "framer-motion";
 import ReactMarkdown from "react-markdown";
-import { Camera, Mic, SkipBackIcon, Play, Pause, SkipForwardIcon, Music, Headphones, Zap, Settings, Sun, Cloud, Droplets, Trash2, ChevronRight, ChevronLeft, Plus, Check, X, CloudRain, CloudSnow, CloudLightning, CloudSun, Moon, Eye, EyeOff, GripVertical, List, Search, Star, Server } from "lucide-react";
+import { Camera, Mic, SkipBackIcon, Play, Pause, SkipForwardIcon, Music, Headphones, Zap, Settings, Sun, Cloud, Droplets, Trash2, ChevronRight, ChevronLeft, Plus, Check, X, CloudRain, CloudSnow, CloudLightning, CloudSun, Moon, Eye, EyeOff, GripVertical, List, Search, Star, Server, LockKeyhole, LockKeyholeOpen } from "lucide-react";
 import NodePortsTab from "./NodePortsTab.jsx";
 import QuickControlsTab from "./QuickControlsTab.jsx";
 import MediaPlayerTab from "./MediaPlayerTab.jsx";
@@ -117,7 +117,20 @@ export default function Island() {
   const islandElementRef = useRef(null);
   const lastWindowShapeRef = useRef(null);
   const [time, setTime] = useState(null);
-  const [mode, setMode] = useState("still");
+  const pinnedRef = useRef(localStorage.getItem("island-pinned") === "true");
+  const [isPinned, setIsPinned] = useState(pinnedRef.current);
+  const [mode, setModeState] = useState(() => pinnedRef.current ? "large" : "still");
+  const setMode = useCallback(next => setModeState(previous => {
+    const requested = typeof next === 'function' ? next(previous) : next;
+    return pinnedRef.current ? 'large' : requested;
+  }), []);
+  const togglePinned = () => {
+    const next = !pinnedRef.current;
+    pinnedRef.current = next;
+    localStorage.setItem("island-pinned", String(next));
+    setIsPinned(next);
+    if (next) setMode("large");
+  };
   const [isIslandVisible, setIslandVisible] = useState(true);
   const pendingVisibilityRef = useRef(null);
   const [islandShortcut, setIslandShortcut] = useState("Control+Alt+I");
@@ -1345,6 +1358,7 @@ export default function Island() {
         if (volumePanelOpen) return;
         if (isDraggingRef.current) return;
         setIsHovered(false);
+        if (pinnedRef.current) return;
         if (window.electronAPI) {
           window.electronAPI.setIgnoreMouseEvents(true, true);
         }
@@ -1819,6 +1833,9 @@ export default function Island() {
             {/*Overview tab*/}
             {currentTab === 2 && (
               <>
+                <button type="button" className="island-pin-button" aria-label={isPinned ? "Desafixar dock" : "Manter dock aberta"} aria-pressed={isPinned} title={isPinned ? "Desafixar dock" : "Manter dock aberta"} onClick={togglePinned}>
+                  {isPinned ? <LockKeyhole size={16} /> : <LockKeyholeOpen size={16} />}
+                </button>
                 <div id="battery" style={{ animation: 'none' }}>
                   <div
                     id="battery-bar"
